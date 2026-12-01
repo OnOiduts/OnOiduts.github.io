@@ -1732,8 +1732,14 @@ html[data-skip-boot] body::after {
   height: 100%;
 }
 /* 摘要固定两行，卡片高度才不会因文案长短而参差不齐。
-   同样给光晕留空间：line-clamp 需要 overflow: hidden，会把光晕切成方块，
-   所以用 padding + 负 margin 撑出余量（margin-top: auto 保留，用于把摘要推到底部）。 */
+   ⚠️ 这里不能再给 padding-bottom：Chrome 新版把 display:-webkit-box 规范化成
+   flow-root 后，line-clamp 只把「内容框」限制成 2 行，第 3 行仍会绘制；
+   overflow:hidden 裁的是 padding box，底部那 10px padding 正好成了第 3 行的
+   展示区 —— 视觉上就是「说好两行，却露出第三行的上半截字」。
+   去掉 padding-bottom 并把补偿用的负 margin-bottom 一并归零，裁剪边界就贴齐
+   两行内容；两者抵消后卡片占位仍是 48px，高度/对齐一点没变。
+   代价只是底部 text-shadow 光晕少 10px 扩散空间（深色主题下几乎看不出），
+   换来的是严格两行 + 省略号。左右 padding 保留，仍给左右光晕留余量。 */
 .grid-mini .card-excerpt {
   white-space: normal;
   display: -webkit-box;
@@ -1741,8 +1747,8 @@ html[data-skip-boot] body::after {
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: auto;
-  padding: 0 12px 10px;
-  margin-bottom: -10px;
+  padding: 0 12px;
+  margin-bottom: 0;
 }
 .proj-star { margin-left: 4px; color: var(--accent); font-size: var(--fs-sm); }
 
