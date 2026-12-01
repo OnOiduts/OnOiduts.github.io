@@ -12,10 +12,11 @@ links:
 linksPos: top
 ---
 # 前言
-在写本篇项目描述的时候，当前项目版本为：V2.4.2
-可能之后还会添加新功能或者进行其他版本维护
-并不能作为100%的参考来源
-本篇只用来描述项目的主要功能
+:text[在写本篇项目描述的时候，]{size="lg"}:text[当前项目版本为：V2.4.2]{color="#ffbb00" size="lg"}
+:text[可能之后还会添加新功能或者进行其他版本维护]{size="lg"}
+:text[并不能作为100%的参考来源]{color="#fe2020" size="xxl"}
+:text[本篇只用来描述项目的主要功能]{size="lg"}
+
 # 这是什么？
 这是由:text[**OnOiduts工业**]{color="#00bfff" size="xl"}所制作的:text[B站消息通知器]{color="#00bfff" size="xl"}
 涵盖了:text[直播提醒]{color="#ff94d2" size="xl"}、:text[动态推送]{color="#ff94d2" size="xl"}、:text[视频推送]{color="#ff94d2" size="xl"}、以及:text[置顶动态的置顶评论推送]{color="#ff94d2" size="xl"}
