@@ -245,8 +245,95 @@ function applyBreaks(node, active, forbidden) {
   for (const c of node.children || []) applyBreaks(c, childActive, nextForbidden);
 }
 
+/* ── 松散写法兼容 ──────────────────────────────────────────────
+   为什么需要这一层（真实反馈：写作台预览好看、博客页露出 `**字{...}**`）：
+
+   CommonMark 里，一段只要以原生 HTML 标签开头（<h2> / <br> / <span>…），
+   整块就是 `html` 节点，**块内不再解析任何 Markdown**。证据就是博客页上
+   `**` 两个星号原样可见 —— 它们没被解析成 <strong>。于是：
+     · 写作台的「字色 / 放大」按钮在 Markdown 段落里生成的
+       `:text[字]{color="..." size="xl"}`；
+     · 或者手写的 `**字{color="#00bfff"size="xl"}**`（属性还漏了空格）；
+   一旦这段被判成 HTML 块，remark-directive 根本看不到它们，整串源码
+   就直接印在页面上。同一段里手写 <span style="color:…"> 的颜色却是好的，
+   所以看起来像「只有这一处坏」，其实是「同一个 HTML 块里凡是走指令的
+   地方全坏」—— 换篇文章、换个段落还会再出现，不是单点。
+
+   这里在指令处理之前，把 html / text 节点里的这些松散写法统一收成
+   `<span class="ts-inline">`（站点 CSS 本来就有），一次覆盖全文所有位置，
+   不用改文章、不用重新保存、不用逐处找。
+
+   ⚠️ 属性仍走 parseAttrs 的白名单（COLOR / LEN），url() / 分号 / 尖括号
+      一律回退默认值；内容一律 esc()，不会因为兼容而打开注入口子。
+   ⚠️ 属性用全局正则逐条抓，所以 `color="#00bfff"size="xl"` 这种**漏空格**
+      的写法也能认 —— 站点端原本严格要求属性间有空白。 */
+const LOOSE_ATTR = /([a-zA-Z][\w-]*)\s*=\s*"([^"]*)"/g;
+function looseAttrs(s) {
+  const a = {};
+  let m;
+  LOOSE_ATTR.lastIndex = 0;
+  while ((m = LOOSE_ATTR.exec(s))) a[m[1].toLowerCase()] = m[2];
+  return a;
+}
+function looseSpan(inner, attrText) {
+  /* 只认「确实是文字样式属性」的块，避免吃掉正文里任意花括号 */
+  if (!/\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"/.test(attrText)) return null;
+  const p = parseAttrs(looseAttrs(attrText));
+  const style = `--ts-size:${p.size};--ts-color:${p.color}`;
+  return `<span class="ts-inline" style="${esc(style)}">${inner}</span>`;
+}
+/** 字符串级：处理 HTML 块（整块是一个 html 节点，里面 ** 也只是字符） */
+function normalizeHtmlValue(v) {
+  return String(v)
+    /* :text[内容]{属性} —— HTML 块里的合法指令形态 */
+    .replace(/:text\[([^\]]*)\]\{([^}]*)\}/g, (all, txt, at) =>
+      looseSpan(esc(txt), at) ?? all)
+    /* **内容{属性}** —— 把属性塞进粗体里的半残写法 */
+    .replace(/\*\*([^*]+?)\{([^}]*)\}\*\*/g, (all, txt, at) =>
+      looseSpan(`<strong>${esc(txt)}</strong>`, at) ?? all)
+    /* *内容{属性}* / ~~内容{属性}~~ 同理 */
+    .replace(/~~([^~]+?)\{([^}]*)\}~~/g, (all, txt, at) =>
+      looseSpan(`<del>${esc(txt)}</del>`, at) ?? all)
+    .replace(/\*([^*]+?)\{([^}]*)\}\*/g, (all, txt, at) =>
+      looseSpan(`<em>${esc(txt)}</em>`, at) ?? all);
+}
+/** text 节点：把「内容{属性}」拆成 text + html，否则 HTML 会被当纯文本转义 */
+function normalizeTextNode(node, index, parent) {
+  if (!parent || !/\{[^}]*\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"/.test(node.value)) return;
+  const re = /([^\s{}<>]+)\{([^}]*\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"[^}]*)\}/g;
+  const out = [];
+  let last = 0, m, changed = false;
+  while ((m = re.exec(node.value))) {
+    const span = looseSpan(esc(m[1]), m[2]);
+    if (!span) continue;
+    if (m.index > last) out.push({ type: 'text', value: node.value.slice(last, m.index) });
+    out.push({ type: 'html', value: span });
+    last = m.index + m[0].length;
+    changed = true;
+  }
+  if (!changed) return;
+  if (last < node.value.length) out.push({ type: 'text', value: node.value.slice(last) });
+  parent.children.splice(index, 1, ...out);
+  return [SKIP, index + out.length];
+}
+
+function normalizeLoose(tree) {
+  visit(tree, (node, index, parent) => {
+    if (node.type === 'html') {
+      const v = normalizeHtmlValue(node.value);
+      if (v !== node.value) node.value = v;
+      return;
+    }
+    if (node.type === 'text') return normalizeTextNode(node, index, parent);
+  });
+}
+
 export default function remarkTextStyle() {
   return (tree) => {
+    /* 第 0 步：先救 HTML 块里没被解析的指令 / 松散属性写法。
+       ⚠️ 必须在第 1 步之前：html / text 节点不归 remark-directive 管，
+          等第 1 步跑完就来不及了。 */
+    normalizeLoose(tree);
     /* 第一步：容器 / 行内指令 → html 节点。
        ⚠️ 必须在第二步之前，否则容器内的段落会被全局换行二次处理。 */
     visit(tree, (node, index, parent) => {
@@ -271,4 +358,5 @@ export default function remarkTextStyle() {
 }
 
 /* 供测试/写作台一致性校验复用 */
-export { parseAttrs, nodeHtml, containerHtml, inlineStyleHtml, applyBreaks, BREAK_OFF };
+export { parseAttrs, nodeHtml, containerHtml, inlineStyleHtml, applyBreaks, BREAK_OFF,
+  normalizeLoose, normalizeHtmlValue, normalizeTextNode, looseSpan, looseAttrs };
