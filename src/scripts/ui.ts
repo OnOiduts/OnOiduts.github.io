@@ -439,7 +439,10 @@ interface TocModel {
 const tocOpen = new Set<string>();
 const tocManualClosed = new Set<string>();
 
-function tocSetOpen(n: TocNode, open: boolean, recursive = false, manual = false) {
+/** 只切换「这一层」的直接下级，不递归。
+    收起父层时子层自己的展开状态原样留着，再展开父层还能接着看，符合
+    「一层一层点开」的手感；所以这里没有 recursive 参数。 */
+function tocSetOpen(n: TocNode, open: boolean, manual = false) {
   if (!n.kids.length) return;
   if (open) {
     tocOpen.add(n.id);
@@ -454,9 +457,9 @@ function tocSetOpen(n: TocNode, open: boolean, recursive = false, manual = false
     n.twisty.setAttribute('aria-expanded', String(open));
     n.twisty.setAttribute('aria-label', open ? '收起子标题' : '展开子标题');
   }
-  if (recursive) n.kids.forEach((k) => tocSetOpen(k, open, true, manual));
 }
-/** 展开某一项的整条祖先链，让高亮项看得见；用户手动收起的不强行打开。 */
+/** 展开某一项的整条祖先链（每层只开一级），让高亮项看得见；
+    用户手动收起的不强行打开。 */
 function tocReveal(n: TocNode | undefined) {
   let p = n?.parent ?? null;
   while (p) {
@@ -464,11 +467,13 @@ function tocReveal(n: TocNode | undefined) {
     p = p.parent;
   }
 }
-/** 点某一项：展开它下面的全部后代（H1 里所有 H2/H3/… 一次全出来）。 */
-function tocExpandTree(n: TocNode | undefined) {
+/** 点某一项：只展开它的「直接下级」。
+    下级的 ▸ 再点一下才展开下下级 —— 不再一口气把整棵子树全摊开。
+    祖先链仍要展开（否则点在深层链接时目标根本看不见）。 */
+function tocExpandDirect(n: TocNode | undefined) {
   if (!n) return;
   tocReveal(n);
-  tocSetOpen(n, true, true);
+  tocSetOpen(n, true);
 }
 
 /**
@@ -714,7 +719,7 @@ function initTOC() {
         tw.closest('.toc-node')?.querySelector<HTMLElement>(':scope > .toc-kids');
       if (!kidsBox) return;
       const open = !kidsBox.classList.contains('open');
-      if (n) tocSetOpen(n, open, false, true);
+      if (n) tocSetOpen(n, open, true);
       else {
         /* buildDynamicTOC 没跑（极端情况）时也要能用服务端渲染出来的树 */
         kidsBox.classList.toggle('open', open);
@@ -724,15 +729,15 @@ function initTOC() {
       return;
     }
 
-    /* ② 目录链接：跳转 + 展开该项下面的全部后代（点 H1 就露出它里面
-          所有 H2/H3/…，按层级缩进），再照旧锁高亮 / 临时高亮 1 秒。 */
+    /* ② 目录链接：跳转 + 只展开「直接下级」这一层。
+          下级的 ▸ 再点才展开下下级，一层一层来；不会一口气摊开整棵树。 */
     const a = t?.closest<HTMLAnchorElement>('a[href^="#"]');
     if (!a || !toc.contains(a)) return;
     const id = idOf(a);
     const target = document.getElementById(id);
     if (!target) return;
     e.preventDefault();
-    tocExpandTree(model?.byId.get(id));
+    tocExpandDirect(model?.byId.get(id));
     /* 先立刻把左侧高亮切到目标，别等平滑滚动结束才反应。 */
     setActive(id);
     tocLock = true;
