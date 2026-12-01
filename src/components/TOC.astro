@@ -1,19 +1,17 @@
 ---
 /**
- * 目录：左侧悬浮靠上；有顶层标题才显示；H3 缩进挂在最近的顶层后面；
- * 点击跳转、段落居中、临时高亮 1 秒；跟当前世界强调色。
- * 移动端折叠成按钮放左上角，展开后半屏从左边滑出。
+ * 目录：左侧悬浮；H1~H6 全收，按层级组成可折叠树。
+ * 默认只显示最外层章节，点某一项会跳转并展开它下面的全部子标题；
+ * 行首的 ▸ / ▾ 只管展开收起，不跳转。移动端折叠成左上角按钮。
  *
- * ⚠️ 「顶层标题」= H1 或 H2。文章页自己的大标题是 <h1 class="article-title">，
- *    在 .prose 之外，不会被收进来；正文里用 <h1> / # 分章节是常见写法，
- *    以前只认 H2 会把这类文章整篇漏掉（目录干脆不渲染）。
- *
- * ⚠️ Astro 的 render(entry).headings 只收 Markdown 的 `# / ## / ###`。
- *    正文里直接写的 <h1>…</h1> 是 mdast 的 html 节点，不在 headings 里，
+ * ⚠️ Astro 的 render(entry).headings 只收 Markdown 的 `#`~`######`。
+ *    正文里直接写的 <h2>…</h2> 是 mdast 的 html 节点，不在 headings 里，
  *    所以纯 HTML 标题的文章以前连目录都没有、混写的文章也会漏项。
- *    这里始终渲染外壳；服务端没收到顶层标题时先加 .toc-pending 藏起来，
- *    由 ui.ts 的 buildDynamicTOC() 扫到 DOM 里真正的 H1/H2 后再放出来。
- *    「只有 H3、没有顶层标题就不显示目录」这条老规矩仍然成立。
+ *    这里始终渲染外壳；服务端一个标题都没收到时先加 .toc-pending 藏起来，
+ *    由 ui.ts 的 buildDynamicTOC() 扫到 DOM 里真正的 h1~h6 后再放出来。
+ *
+ * ⚠️ 文章页自己的大标题是 <h1 class="article-title">，在 .prose 之外，
+ *    不会被收进来。ui.ts 另有一道保险，避免模板改动后把大标题列进目录。
  */
 import type { MarkdownHeading } from 'astro';
 
@@ -22,29 +20,52 @@ interface Props {
 }
 const { headings } = Astro.props;
 
-// H1 / H2 都算顶层章节，H3 缩进；必须存在顶层标题才渲染
-const flat = headings.filter((h) => h.depth === 1 || h.depth === 2 || h.depth === 3);
-const hasTop = flat.some((h) => h.depth === 1 || h.depth === 2);
-const tree: { h: MarkdownHeading; children: MarkdownHeading[] }[] = [];
-for (const h of flat) {
-  if (h.depth === 1 || h.depth === 2) tree.push({ h, children: [] });
-  else tree[tree.length - 1]?.children.push(h);
+interface Node {
+  h: MarkdownHeading;
+  depth: number;
+  children: Node[];
 }
+
+/* 按文档顺序用栈建树：遇到同级或更浅的标题就弹出，最近一个更浅的即父节点。
+   没有 H1 时（比如通篇用 ## 分章），最浅的那一级自动当顶层。 */
+const hs = headings.filter((h) => h.depth >= 1 && h.depth <= 6);
+const roots: Node[] = [];
+const stack: Node[] = [];
+for (const h of hs) {
+  const node: Node = { h, depth: h.depth, children: [] };
+  while (stack.length && stack[stack.length - 1].depth >= h.depth) stack.pop();
+  if (stack.length) stack[stack.length - 1].children.push(node);
+  else roots.push(node);
+  stack.push(node);
+}
+
+const esc = (s: string) =>
+  String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/* 递归生成嵌套结构。ui.ts 会把这些 <a> 抽出来重排（href 一字不改），
+   所以这里同时保证「没跑 JS / 首屏」时层级也是对的。 */
+function renderNode(n: Node, lvl: number): string {
+  const id = esc(n.h.slug);
+  const hasKids = n.children.length > 0;
+  const tw = hasKids
+    ? `<button class="toc-twisty" type="button" aria-expanded="false" aria-label="展开子标题" data-toc-toggle="${id}">▸</button>`
+    : `<span class="toc-twisty toc-twisty-none" aria-hidden="true"></span>`;
+  const a = `<a href="#${id}" data-depth="${n.depth}" style="--lvl:${lvl}">${esc(n.h.text)}</a>`;
+  const kids = hasKids
+    ? `<div class="toc-kids">${n.children.map((c) => renderNode(c, lvl + 1)).join('')}</div>`
+    : '';
+  return `<div class="toc-node" data-depth="${n.depth}" data-toc-id="${id}">` +
+    `<div class="toc-row">${tw}${a}</div>${kids}</div>`;
+}
+const html = roots.map((r) => renderNode(r, 0)).join('');
+const hasAny = hs.length > 0;
 ---
 
 <>
-  <button class:list={['toc-toggle', !hasTop && 'toc-pending']} id="toc-toggle" type="button">目录</button>
-  <aside class:list={['toc', !hasTop && 'toc-pending']} id="toc" data-toc-dynamic>
+  <button class:list={['toc-toggle', !hasAny && 'toc-pending']} id="toc-toggle" type="button">目录</button>
+  <aside class:list={['toc', !hasAny && 'toc-pending']} id="toc" data-toc-dynamic>
     <div class="toc-title">目录</div>
-    {tree.map(({ h, children }) => (
-      <div>
-        <a href={`#${h.slug}`}>{h.text}</a>
-        {children.map((c) => (
-          <a class="h3" href={`#${c.slug}`}>
-            {c.text}
-          </a>
-        ))}
-      </div>
-    ))}
+    <div class="toc-tree" set:html={html}></div>
   </aside>
 </>

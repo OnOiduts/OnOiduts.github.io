@@ -638,8 +638,28 @@ main {
   z-index: 30;
 }
 .toc-title { color: var(--text-faint); margin-bottom: var(--sp-2); }
-.toc a { display: block; padding: 3px 0; color: var(--text-dim); border-left: 2px solid var(--border); padding-left: var(--sp-2); }
-.toc a.h3 { padding-left: var(--sp-3); font-size: var(--fs-xs); }
+/* 目录树：H1~H6 按 --lvl 逐级缩进（0 = 最外层），行首 ▸/▾ 只管展开收起 */
+.toc-row { display: flex; align-items: flex-start; }
+.toc-row > a { flex: 1 1 auto; min-width: 0; }
+.toc-twisty {
+  flex: 0 0 15px; width: 15px; margin: 0; padding: 3px 0 0;
+  border: 0; background: none; color: var(--text-faint);
+  font: inherit; line-height: 1.35; text-align: left; cursor: pointer;
+}
+.toc-twisty:hover, .toc-twisty:focus-visible { color: var(--accent-text); }
+.toc-twisty-none { cursor: default; }
+.toc-kids { display: none; }
+.toc-kids.open { display: block; }
+.toc a {
+  display: block; padding: 3px 0; color: var(--text-dim);
+  border-left: 2px solid var(--border);
+  padding-left: calc(var(--sp-2) + 11px * var(--lvl, 0));
+}
+.toc a[data-depth="1"] { color: var(--text); }
+.toc a[data-depth="4"], .toc a[data-depth="5"], .toc a[data-depth="6"] {
+  font-size: calc(var(--fs-xs) - .5px);
+}
+.toc a[data-depth="5"], .toc a[data-depth="6"] { opacity: .8; }
 .toc a:hover, .toc a.active { color: var(--accent-text); border-left-color: var(--accent); text-shadow: 0 0 8px var(--accent); }
 .toc-hl { animation: toc-hl 1s ease; }
 @keyframes toc-hl {
@@ -648,10 +668,10 @@ main {
 }
 .toc-toggle { display: none; }
 
-/* 服务端没有 Markdown H2 时，TOC.astro 仍渲染一个空壳（好让 ui.ts 按 DOM
-   补进 HTML 写的 <h2>）。补不出真正的 H2 之前必须完全不显示，否则纯文字
-   文章会冒出一个空目录 / 空按钮。!important 用来压住移动端 .toc-toggle
-   的 display:block 和 .toc 的 display:block。 */
+/* 服务端一个 Markdown 标题都没收到时（纯 HTML 标题的文章），TOC.astro
+   仍渲染一个空壳，好让 ui.ts 按 DOM 补进 h1~h6。补不出真标题之前必须
+   完全不显示，否则纯文字文章会冒出一个空目录 / 空按钮。!important 用来
+   压住移动端 .toc-toggle 的 display:block 和 .toc 的 display:block。 */
 .toc.toc-pending, .toc-toggle.toc-pending { display: none !important; }
 
 /* ============ 阅读进度条 ============ */

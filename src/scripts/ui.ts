@@ -414,35 +414,90 @@ function tocSlug(text: string): string {
   return text.trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '') || 'section';
 }
 
+/* ---- 目录树：H1~H6 全收，按层级折叠 ---- */
+interface TocNode {
+  id: string;
+  el: HTMLElement;
+  a: HTMLAnchorElement;
+  depth: number;
+  lvl: number;
+  parent: TocNode | null;
+  kids: TocNode[];
+  node: HTMLElement | null;
+  kidsBox: HTMLElement | null;
+  twisty: HTMLElement | null;
+}
+interface TocModel {
+  flat: TocNode[];
+  byId: Map<string, TocNode>;
+  roots: TocNode[];
+}
+
+/* 模块级：重复 initUI()（View Transitions / 切世界）会重建目录 DOM，
+   展开状态存在这里才不会一重建就全收回去。
+   tocManualClosed = 用户亲手收起的节点，滚动自动展开时要尊重，别又弹开。 */
+const tocOpen = new Set<string>();
+const tocManualClosed = new Set<string>();
+
+function tocSetOpen(n: TocNode, open: boolean, recursive = false, manual = false) {
+  if (!n.kids.length) return;
+  if (open) {
+    tocOpen.add(n.id);
+    tocManualClosed.delete(n.id);
+  } else {
+    tocOpen.delete(n.id);
+    if (manual) tocManualClosed.add(n.id);
+  }
+  n.kidsBox?.classList.toggle('open', open);
+  if (n.twisty) {
+    n.twisty.textContent = open ? '▾' : '▸';
+    n.twisty.setAttribute('aria-expanded', String(open));
+    n.twisty.setAttribute('aria-label', open ? '收起子标题' : '展开子标题');
+  }
+  if (recursive) n.kids.forEach((k) => tocSetOpen(k, open, true, manual));
+}
+/** 展开某一项的整条祖先链，让高亮项看得见；用户手动收起的不强行打开。 */
+function tocReveal(n: TocNode | undefined) {
+  let p = n?.parent ?? null;
+  while (p) {
+    if (!tocManualClosed.has(p.id)) tocSetOpen(p, true);
+    p = p.parent;
+  }
+}
+/** 点某一项：展开它下面的全部后代（H1 里所有 H2/H3/… 一次全出来）。 */
+function tocExpandTree(n: TocNode | undefined) {
+  if (!n) return;
+  tocReveal(n);
+  tocSetOpen(n, true, true);
+}
+
 /**
- * 把「正文里直接写的 <h1>/<h2>/<h3>」补进目录。
+ * 把「正文里直接写的 HTML 标题」补进目录，并把服务端扁平列表重建成树。
  * ------------------------------------------------------------------
- * Astro 的 render(entry).headings 只收 Markdown 的 `# / ## / ###`（mdast
+ * Astro 的 render(entry).headings 只收 Markdown 的 `#`~`######`（mdast
  * heading 节点）。裸写的 <h2>…</h2> 是 mdast 的 html 节点，Astro 不会把它
  * 算进来 —— 于是纯 HTML 标题的文章连目录都不渲染，混写的文章也会漏项。
  *
- * 正文里用 <h1> / `#` 分章节同样常见（文章页自己的大标题在 .prose 之外，
- * 不会被扫到），所以 H1 和 H2 都算顶层章节、H3 缩进挂在最近的顶层后面。
- *
- * 这里在渲染后按 DOM 实际顺序重建目录：给没 id 的 HTML 标题补 id，复用
- * 服务端已渲染的 <a>（不改它们的 href），缺的补建，再按顶层分组重排。
- * TOC.astro 在服务端没收到顶层标题时渲染的是带 .toc-pending 的空壳，扫到
- * 真正的 H1/H2 后才放出来，所以「只有 H3 就不显示目录」这条老规矩仍然成立。
+ * 这里在渲染后按 DOM 实际顺序重建：给没 id 的 HTML 标题补 id，复用服务端
+ * 已渲染的 <a>（不改 href），缺的补建，再按 H1~H6 的层级用栈建树。
+ * TOC.astro 服务端一个标题都没收到时渲染的是带 .toc-pending 的空壳，
+ * 扫到真正的标题后才放出来。
  */
-function buildDynamicTOC(toc: HTMLElement) {
+function buildDynamicTOC(toc: HTMLElement): TocModel | null {
   const prose =
     document.querySelector<HTMLElement>('.article .prose') ??
     document.querySelector<HTMLElement>('.prose');
-  if (!prose) return;
+  if (!prose) return null;
   /* 排除播放器 / 相册 / 文字样式容器 / 代码块 / 脚注里可能出现的装饰性标题，
      只收正文真正的章节标题。文章主标题 .article-title 不在 .prose 内，
      这里再补一道保险，免得哪天模板改了把大标题也列进目录。 */
-  const heads = Array.from(prose.querySelectorAll<HTMLElement>('h1, h2, h3')).filter(
+  const heads = Array.from(
+    prose.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
+  ).filter(
     (h) => !h.classList.contains('article-title') &&
       !h.closest('.ts-wrap, .gallery, .player, .code-block, .footnotes')
   );
-  if (!heads.length) return; // 一个标题都没有：原样保留服务端目录
-  const hasTop = heads.some((h) => h.tagName === 'H1' || h.tagName === 'H2');
+  if (!heads.length) return null; // 一个标题都没有：原样保留服务端目录
 
   /* ① 只给没 id 的补 id。重复 initUI() 也不会改掉已有 id（幂等）。 */
   const used = new Set(Array.from(document.querySelectorAll('[id]'), (e) => e.id));
@@ -462,44 +517,102 @@ function buildDynamicTOC(toc: HTMLElement) {
   toc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => {
     existing.set(decodeURIComponent(a.getAttribute('href')!.slice(1)), a);
   });
-  const linkFor = (h: HTMLElement): HTMLAnchorElement => {
+  const linkFor = (h: HTMLElement, depth: number, lvl: number): HTMLAnchorElement => {
     const hit = existing.get(h.id);
-    if (hit) return hit;
-    const a = document.createElement('a');
-    /* 新建的链接编码后再写进 href，中文 / 空格 / 括号都安全；
-       点击处 decodeURIComponent 会把 id 还原回来。 */
-    a.href = `#${encodeURIComponent(h.id)}`;
-    a.textContent = (h.textContent ?? '').trim();
-    if (h.tagName === 'H3') a.className = 'h3';
+    const a = hit ?? document.createElement('a');
+    if (!hit) {
+      /* 新建的链接编码后再写进 href，中文 / 空格 / 括号都安全；
+         点击处 decodeURIComponent 会把 id 还原回来。 */
+      a.href = `#${encodeURIComponent(h.id)}`;
+      a.textContent = (h.textContent ?? '').trim();
+    }
+    /* 旧版用 class="h3" 做缩进；改成 data-depth + --lvl，H1~H6 逐级区分，
+       同时去掉旧 class 免得叠加出双重缩进。 */
+    a.classList.remove('h3');
+    a.dataset.depth = String(depth);
+    a.style.setProperty('--lvl', String(lvl));
     return a;
   };
 
-  /* ③ 按 DOM 顺序重排：H1 / H2 各起一组（同级显示），H3 跟在最近的
-        顶层后面并缩进。只有 H3、前面没有顶层时也先起一组，别把字丢掉。 */
-  const groups: HTMLDivElement[] = [];
-  let current: HTMLDivElement | null = null;
+  /* ③ 按 DOM 顺序用栈建树：遇到同级或更浅的标题弹出，最近一个更浅的即父。
+        没有 H1 时最浅的那一级自动当顶层（不再丢弃只有 H3 的文章）。 */
+  const flat: TocNode[] = [];
+  const roots: TocNode[] = [];
+  const byId = new Map<string, TocNode>();
+  const stack: TocNode[] = [];
   heads.forEach((h) => {
-    if (h.tagName !== 'H3' || !current) {
-      current = document.createElement('div');
-      groups.push(current);
-    }
-    current.appendChild(linkFor(h));
+    const depth = Number(h.tagName.slice(1));
+    while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
+    const parent = stack[stack.length - 1] ?? null;
+    const n: TocNode = {
+      id: h.id, el: h, a: linkFor(h, depth, parent ? parent.lvl + 1 : 0),
+      depth, lvl: parent ? parent.lvl + 1 : 0, parent, kids: [],
+      node: null, kidsBox: null, twisty: null,
+    };
+    if (parent) parent.kids.push(n);
+    else roots.push(n);
+    stack.push(n);
+    flat.push(n);
+    byId.set(n.id, n);
   });
-  Array.from(toc.children).forEach((n) => {
-    if (!n.classList.contains('toc-title')) n.remove();
-  });
-  groups.forEach((g) => toc.appendChild(g));
 
-  /* ④ 只有真有 H1/H2 才放出来（「只有 H3 不显示目录」的老规矩仍成立） */
-  if (hasTop) {
-    toc.classList.remove('toc-pending');
-    document.querySelector<HTMLElement>('#toc-toggle')?.classList.remove('toc-pending');
-  }
+  /* ④ 生成嵌套 DOM：每项 = 行首折叠钮 + 链接，子项装进 .toc-kids。 */
+  const buildNode = (n: TocNode): HTMLElement => {
+    const node = document.createElement('div');
+    node.className = 'toc-node';
+    node.dataset.depth = String(n.depth);
+    node.dataset.tocId = n.id;
+    const row = document.createElement('div');
+    row.className = 'toc-row';
+    let tw: HTMLElement;
+    if (n.kids.length) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'toc-twisty';
+      b.dataset.tocToggle = n.id;
+      b.setAttribute('aria-label', '展开子标题');
+      b.setAttribute('aria-expanded', 'false');
+      b.textContent = '▸';
+      tw = b;
+    } else {
+      tw = document.createElement('span');
+      tw.className = 'toc-twisty toc-twisty-none';
+      tw.setAttribute('aria-hidden', 'true');
+    }
+    n.twisty = tw;
+    row.append(tw, n.a);
+    node.appendChild(row);
+    if (n.kids.length) {
+      const box = document.createElement('div');
+      box.className = 'toc-kids';
+      n.kids.forEach((k) => box.appendChild(buildNode(k)));
+      n.kidsBox = box;
+      node.appendChild(box);
+    }
+    n.node = node;
+    return node;
+  };
+  Array.from(toc.children).forEach((el) => {
+    if (!el.classList.contains('toc-title')) el.remove();
+  });
+  roots.forEach((r) => toc.appendChild(buildNode(r)));
+
+  /* ⑤ 恢复上一次的展开状态（重复 initUI 不闪回全折叠）。
+        跨文章导航后，上一篇文章的同名 id 不该把新文章的树误展开。 */
+  for (const id of Array.from(tocOpen)) if (!byId.has(id)) tocOpen.delete(id);
+  for (const id of Array.from(tocManualClosed)) if (!byId.has(id)) tocManualClosed.delete(id);
+  flat.forEach((n) => { if (tocOpen.has(n.id)) tocSetOpen(n, true); });
+
+  /* ⑥ 扫到真标题就放出来（服务端纯 HTML 文章渲染的是 pending 空壳）。 */
+  toc.classList.remove('toc-pending');
+  document.querySelector<HTMLElement>('#toc-toggle')?.classList.remove('toc-pending');
+  return { flat, byId, roots };
 }
 
 /* 模块级：重复 initUI()（View Transitions / 切世界）时先撤掉旧的滚动监听，
-   免得同一帧算两遍、监听越堆越多。 */
+   免得同一帧算两遍、监听越堆越多。点击用委托绑在 toc 上，也要同步换掉。 */
 let tocScrollCleanup: (() => void) | null = null;
+let tocClickCleanup: (() => void) | null = null;
 
 /**
  * 「当前读到哪一节」的高亮，为什么不用 IntersectionObserver 了。
@@ -526,7 +639,7 @@ let tocScrollCleanup: (() => void) | null = null;
 function initTOC() {
   const toc = document.querySelector<HTMLElement>('#toc');
   if (!toc) return;
-  buildDynamicTOC(toc);
+  const model = buildDynamicTOC(toc);
   const toggle = document.querySelector<HTMLButtonElement>('#toc-toggle');
   /* ⚠️ 目录要两个类才显示：
        .mobile-open = 「进入移动端模式」（display:block + fixed 定位）
@@ -555,8 +668,11 @@ function initTOC() {
     const el = document.getElementById(idOf(a));
     if (el) items.push({ a, el });
   });
-  const setActive = (id: string) =>
+  const setActive = (id: string) => {
     links.forEach((a) => a.classList.toggle('active', idOf(a) === id));
+    /* 高亮落在折叠着的深层标题时，展开它的祖先链，别让高亮看不见。 */
+    tocReveal(model?.byId.get(id));
+  };
 
   /* ⚠️ 点击目录项走的是 scrollIntoView({behavior:'smooth'})，而且 html 上
      还有全局 scroll-behavior:smooth。平滑滚动会持续发 scroll 事件，如果
@@ -579,31 +695,62 @@ function initTOC() {
     onScroll();
   };
 
-  links.forEach((a) => {
-    if (a.dataset.tocBound) return;
-    a.dataset.tocBound = '1';
-    a.addEventListener('click', (e) => {
-      const id = idOf(a);
-      const target = document.getElementById(id);
-      if (!target) return;
+  /* ⚠️ 点击统一委托在 toc 容器上：buildDynamicTOC() 每次都会重建整棵目录，
+     逐链接绑定的话，重建后新节点没绑定、复用节点却还挂着旧闭包。
+     每次 initTOC 先撤掉上一次的 handler，再绑一份新的，不叠加。 */
+  tocClickCleanup?.();
+  const onTocClick = (e: MouseEvent) => {
+    const t = e.target as HTMLElement | null;
+
+    /* ① 行首折叠钮：只切换这一层的展开/收起，不跳转、不滚动。
+          手动收起的节点记进 tocManualClosed，滚动自动展开时不强行弹开。 */
+    const tw = t?.closest<HTMLElement>('.toc-twisty[data-toc-toggle]');
+    if (tw && toc.contains(tw)) {
       e.preventDefault();
-      /* 先立刻把左侧高亮切到目标，别等平滑滚动结束才反应。 */
-      setActive(id);
-      tocLock = true;
-      window.clearTimeout(lockTimer);
-      if (unlockOnEnd) window.removeEventListener('scrollend', unlockOnEnd);
-      unlockOnEnd = releaseLock;
-      window.addEventListener('scrollend', unlockOnEnd, { once: true });
-      /* 老浏览器没有 scrollend；也防极端情况下事件不触发，1.2s 后强制解锁 */
-      lockTimer = window.setTimeout(releaseLock, 1200);
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      target.classList.remove('toc-hl');
-      void target.offsetWidth;
-      target.classList.add('toc-hl');
-      window.setTimeout(() => target.classList.remove('toc-hl'), 1000);
-      toc.classList.remove('open');
-    });
-  });
+      e.stopPropagation();
+      const id = tw.dataset.tocToggle!;
+      const n = model?.byId.get(id);
+      const kidsBox = n?.kidsBox ??
+        tw.closest('.toc-node')?.querySelector<HTMLElement>(':scope > .toc-kids');
+      if (!kidsBox) return;
+      const open = !kidsBox.classList.contains('open');
+      if (n) tocSetOpen(n, open, false, true);
+      else {
+        /* buildDynamicTOC 没跑（极端情况）时也要能用服务端渲染出来的树 */
+        kidsBox.classList.toggle('open', open);
+        tw.textContent = open ? '▾' : '▸';
+        tw.setAttribute('aria-expanded', String(open));
+      }
+      return;
+    }
+
+    /* ② 目录链接：跳转 + 展开该项下面的全部后代（点 H1 就露出它里面
+          所有 H2/H3/…，按层级缩进），再照旧锁高亮 / 临时高亮 1 秒。 */
+    const a = t?.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!a || !toc.contains(a)) return;
+    const id = idOf(a);
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    tocExpandTree(model?.byId.get(id));
+    /* 先立刻把左侧高亮切到目标，别等平滑滚动结束才反应。 */
+    setActive(id);
+    tocLock = true;
+    window.clearTimeout(lockTimer);
+    if (unlockOnEnd) window.removeEventListener('scrollend', unlockOnEnd);
+    unlockOnEnd = releaseLock;
+    window.addEventListener('scrollend', unlockOnEnd, { once: true });
+    /* 老浏览器没有 scrollend；也防极端情况下事件不触发，1.2s 后强制解锁 */
+    lockTimer = window.setTimeout(releaseLock, 1200);
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.remove('toc-hl');
+    void target.offsetWidth;
+    target.classList.add('toc-hl');
+    window.setTimeout(() => target.classList.remove('toc-hl'), 1000);
+    toc.classList.remove('open');
+  };
+  toc.addEventListener('click', onTocClick);
+  tocClickCleanup = () => toc.removeEventListener('click', onTocClick);
 
   tocScrollCleanup?.();
   tocScrollCleanup = null;
@@ -663,6 +810,23 @@ function initLightbox() {
     ty = 0,
     rawMode = false;
 
+  /* ⚠️ 为什么需要「拖动判定」（真实反馈：放大后一拖，图就缩回打开时的大小）：
+     浏览器在 mousedown / mouseup 落在同一元素时，**拖动结束一定补发一次 click**。
+     以前 click 处理器无条件切换「适应屏幕 / 原图」并清空 scale + transform，
+     于是「点一下切原图 → 滚轮放大 → 拖动看局部」，一松手整套状态全被清掉。
+     这里用位移阈值区分「单击」和「真的拖过」：拖过就吃掉紧随的那次 click，
+     缩放倍率与平移都原样保留。 */
+  const DRAG_THRESHOLD = 4;
+  let startX = 0, startY = 0, moved = false;
+  let suppressClick = false, dragEndAt = 0;
+  /* 触屏默认把手势交给页面滚动 / 缩放，pointermove 收不到。inline 设一下即可，
+     不用改共用的 global.css。 */
+  img.style.touchAction = 'none';
+  const applyTransform = () => {
+    img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  };
+  const isDragClick = () => suppressClick && Date.now() - dragEndAt < 500;
+
   /* ⚠️ 排除 .gallery-img / .gallery-side img：
        相册的大图由 initGalleries() 单独接管（要开的是「当前那一张」，
        直接绑死 el.src 会绑到初始的第一张）；
@@ -674,6 +838,7 @@ function initLightbox() {
     rawMode = false;
     scale = 1;
     tx = ty = 0;
+    dragging = false; moved = false; suppressClick = false;
     img.classList.remove('raw');
     img.style.transform = '';
     box.classList.add('open');
@@ -685,34 +850,63 @@ function initLightbox() {
     .querySelectorAll<HTMLImageElement>('.prose img:not(.gallery-img):not(.gallery-side img)')
     .forEach((el) => el.addEventListener('click', () => open(el.src, el.alt)));
 
-  const close = () => box.classList.remove('open');
+  const close = () => {
+    dragging = false; moved = false; suppressClick = false;
+    box.classList.remove('open');
+  };
   box.addEventListener('click', (e) => {
+    /* 拖出图片边界松手时，click 可能落到背景层上 —— 别把灯箱误关 */
+    if (isDragClick()) { suppressClick = false; return; }
     if (e.target === box) close();
   });
   img.addEventListener('click', () => {
+    if (isDragClick()) { suppressClick = false; return; }
     // 第一次适应屏幕，第二次原图大小
     rawMode = !rawMode;
     img.classList.toggle('raw', rawMode);
     scale = 1;
+    tx = ty = 0;
     img.style.transform = '';
   });
+  /* 原生「拖图片」会弹幽灵图 / 打断手势，关掉；不改 pointerdown 默认行为，
+     否则 Chrome 会连 click 一起抑制，单击切换原图就失灵了。 */
+  img.addEventListener('dragstart', (e) => e.preventDefault());
   img.addEventListener('wheel', (e) => {
     e.preventDefault();
     scale = Math.min(4, Math.max(0.2, scale * (e.deltaY > 0 ? 0.9 : 1.1)));
-    img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    applyTransform();
   }, { passive: false });
-  img.addEventListener('mousedown', (e) => {
+
+  /* pointer events + 指针捕获：鼠标 / 触屏同一套，拖出图片边界也不断线。
+     ⚠️ 每次新的按下都清掉上一次残留的抑制标志 —— 万一某次拖动浏览器没补发
+        click，也不会把用户「下一次真单击」吞掉。 */
+  img.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressClick = false;
     dragging = true;
+    moved = false;
+    startX = e.clientX; startY = e.clientY;
     sx = e.clientX - tx;
     sy = e.clientY - ty;
+    img.style.cursor = 'grabbing';
+    try { img.setPointerCapture(e.pointerId); } catch (_) {}
   });
-  window.addEventListener('mousemove', (e) => {
+  img.addEventListener('pointermove', (e) => {
     if (!dragging) return;
+    if (!moved && Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) > DRAG_THRESHOLD) moved = true;
     tx = e.clientX - sx;
     ty = e.clientY - sy;
-    img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    applyTransform();
   });
-  window.addEventListener('mouseup', () => (dragging = false));
+  const endDrag = (e: PointerEvent) => {
+    if (!dragging) return;
+    dragging = false;
+    img.style.cursor = '';
+    if (moved) { suppressClick = true; dragEndAt = Date.now(); }
+    try { img.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  img.addEventListener('pointerup', endDrag);
+  img.addEventListener('pointercancel', endDrag);
   document.addEventListener('keydown', (e) => e.key === 'Escape' && close());
 }
 
