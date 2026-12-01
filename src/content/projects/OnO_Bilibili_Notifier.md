@@ -2,9 +2,9 @@
 name: OnOB站通知订阅工具
 cover: /images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_cover.webp
 created: "2026-09-17T23:35:19+08:00"
-updated: "2026-12-01T10:53:26+08:00"
+updated: "2026-12-01T12:36:42+08:00"
 tags: [直播通知, 工具, 消息推送, B站]
-summary: 一个跑在自己电脑上的订阅提醒机器人：B 站 UP 主开播 / 投稿 / 发动态 / 置顶评论更新，或微博发新内容时，自动往指定的 QQ 群推一张卡片。自带网页管理面板，订阅、文案、凭据、备份、自检都在面板里点几下搞定。
+summary: 一个跑在自己电脑上的订阅提醒机器人：B 站 UP 主开播 / 投稿 / 发动态 / 置顶评论更新，或微博发新内容时，自动往指定的 QQ 群推一张卡片。
 featured: true
 links:
   - name: Github仓库页面
@@ -17,7 +17,7 @@ linksPos: top
 并不能作为100%的参考来源
 本篇只用来描述项目的主要功能
 # 这是什么？
-这是由**:text[OnOiduts工业]{color="#00bfff "size="xl"}**所制作的:text[B站消息通知器]{color="#00bfff" size="xl"}
+这是由:text[**OnOiduts工业**]{color="#00bfff" size="xl"}所制作的:text[B站消息通知器]{color="#00bfff" size="xl"}
 涵盖了:text[直播提醒]{color="#ff94d2" size="xl"}、:text[动态推送]{color="#ff94d2" size="xl"}、:text[视频推送]{color="#ff94d2" size="xl"}、以及:text[置顶动态的置顶评论推送]{color="#ff94d2" size="xl"}
 近期还加了:text[微博的消息推送]{color="#ff0000" size="xl"}
 #  它是怎么诞生的
