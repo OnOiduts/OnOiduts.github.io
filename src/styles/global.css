@@ -103,7 +103,9 @@ body::after {
 }
 html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 
-h1, h2, h3, h4 { font-weight: 600; line-height: var(--lh-head); margin: 0; }
+/* 六级都统一：以前只列到 h4，h5/h6 用浏览器默认的 700 字重 + normal 行高，
+   跟上面几级不是一套节奏。下面 .prose 再给每级各自的字号与 margin。 */
+h1, h2, h3, h4, h5, h6 { font-weight: 600; line-height: var(--lh-head); margin: 0; }
 /* 关键元素①：标题发光。
    常驻一层柔光（--glow-blur 的 0.7 倍），悬停时跳到强发光。
    只给页面级标题（页面大标题 / 板块标题 / 文章标题），
@@ -737,8 +739,21 @@ main {
 
 /* ============ Markdown 正文 ============ */
 .prose { font-size: var(--fs-body); }
-.prose h2 { margin: var(--sp-5) 0 var(--sp-3); scroll-margin-top: calc(var(--nav-h) + 16px); }
-.prose h3 { margin: var(--sp-4) 0 var(--sp-2); scroll-margin-top: calc(var(--nav-h) + 16px); }
+/* 六级标题阶梯：字号走 --fs-t1..t6（tokens.css），层级差从上到下逐级收敛。
+   以前只给 h1~h3 写变量，h4 继承正文 16px、h5/h6 落回浏览器默认 13.3/10.7px，
+   比正文还小 —— 目录已经收 H1~H6，正文尺寸却没跟上。
+   scroll-margin-top 六级都给：目录点 H4/H5/H6 时不会被固定导航盖住。 */
+.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
+  scroll-margin-top: calc(var(--nav-h) + 16px);
+}
+/* var() 都带桌面兜底：万一只覆盖了 global.css、没覆盖 tokens.css，
+   也不会让 font-size 整条失效而退回浏览器默认的 13.3/10.7px。 */
+.prose h1 { font-size: var(--fs-t1, 30px); margin: 28px 0 14px; }
+.prose h2 { font-size: var(--fs-t2, 26.5px); margin: var(--sp-5) 0 var(--sp-3); }
+.prose h3 { font-size: var(--fs-t3, 23.5px); margin: var(--sp-4) 0 var(--sp-2); }
+.prose h4 { font-size: var(--fs-t4, 21px); margin: 14px 0 6px; }
+.prose h5 { font-size: var(--fs-t5, 19px); margin: 10px 0 5px; }
+.prose h6 { font-size: var(--fs-t6, 17.5px); margin: 8px 0 4px; }
 .prose ul, .prose ol { padding-left: var(--sp-4); margin: 0 0 var(--sp-3); }
 .prose li { margin-bottom: 4px; }
 .prose blockquote {
@@ -1602,6 +1617,10 @@ html[data-skip-boot] body::after {
      ⚠️ 左右羽化必须同步缩小：窄屏内容区宽 90%、单侧留白只有 ~20px，
         沿用桌面的 120px 会把整块吃掉一半（内容区边缘处才刚淡入完）。 */
   :root { --content-w: 90%; --nav-w: 90%; --fs-h1: 26px; --fs-h2: 21px; --fs-h3: 18px;
+          /* 正文六级跟着收一档，仍保持「越深层越接近正文」的收敛节奏；
+             正文 16px 不动，最深的 h6 留 17px，不塌到正文以下。 */
+          --fs-t1: 26px; --fs-t2: 23.5px; --fs-t3: 21.5px;
+          --fs-t4: 19.5px; --fs-t5: 18px; --fs-t6: 17px;
           /* 窄屏内容区 90%，单侧留白 = 5vw，羽化必须不超过它，否则撑宽文档 */
           --glass-feather-x: min(64px, 4.5vw); }
   .nav-links { display: none; }
@@ -2462,7 +2481,10 @@ img, video, audio, canvas, picture {
 .ts-wrap > * { grid-area: 1 / 1; min-width: 0; }
 .ts-wrap p { margin: 0 0 var(--sp-3, 12px); }
 .ts-wrap p:last-child { margin-bottom: 0; }
-.ts-wrap h1, .ts-wrap h2, .ts-wrap h3 { font-size: inherit; margin: 0 0 var(--sp-3, 12px); }
+/* 容器里所有级别的标题都跟着 --ts-size，不能被正文六级阶梯撑大 */
+.ts-wrap h1, .ts-wrap h2, .ts-wrap h3, .ts-wrap h4, .ts-wrap h5, .ts-wrap h6 {
+  font-size: inherit; margin: 0 0 var(--sp-3, 12px);
+}
 .ts-wrap blockquote { margin: 0 0 var(--sp-3, 12px); }
 .ts-wrap hr { margin: var(--sp-3, 12px) 0; }
 
