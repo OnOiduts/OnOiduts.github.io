@@ -74,7 +74,8 @@ const featured = (await getCollection('projects'))
                     <div>{fmtDate(p.data.created)}</div>
                     <div>更新于 {fmtDate(p.data.updated)}</div>
                   </div>
-                  <div class="card-excerpt">{p.data.summary}</div>
+                  {/* 与项目列表 / 博文卡片一致：摘要被两行截断时，悬停用全站 #tip 浮层显示完整文字 */}
+                  <div class="card-excerpt" data-tip={p.data.summary}>{p.data.summary}</div>
                 </a>
               ))}
             </div>
