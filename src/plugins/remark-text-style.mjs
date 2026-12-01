@@ -174,7 +174,10 @@ function nodeHtml(n, br) {
    —— 基线对齐、链接能不能点、读屏会不会把同一句念两遍都成问题。 */
 function inlineStyleHtml(node) {
   const p = parseAttrs(node.attributes || {});
-  const inner = (node.children || []).map((c) => nodeHtml(c, false)).join('');
+  let inner = (node.children || []).map((c) => nodeHtml(c, false)).join('');
+  /* absorbLooseSiblings 从相邻 text 节点里救回的外层 **：粗体补在这里，
+     免得那两个星号留在页面上变成可见字符。 */
+  if (node.data && node.data.looseStrong) inner = `<strong>${inner}</strong>`;
   /* 顺序固定，写作台预览按同一顺序拼，两边字符串才能逐字对上 */
   const style = `--ts-size:${p.size};--ts-color:${p.color}`;
   return `<span class="ts-inline" style="${esc(style)}">${inner}</span>`;
@@ -246,27 +249,34 @@ function applyBreaks(node, active, forbidden) {
 }
 
 /* ── 松散写法兼容 ──────────────────────────────────────────────
-   为什么需要这一层（真实反馈：写作台预览好看、博客页露出 `**字{...}**`）：
+   真实反馈：写作台预览里颜色字号全对，博客页却把
+     `**OnOiduts工业{color="#00bfff"size="xl"}**`
+   原样印出来（星号、花括号都看得见），而同一段其它几处 :text 都正常。
 
-   CommonMark 里，一段只要以原生 HTML 标签开头（<h2> / <br> / <span>…），
-   整块就是 `html` 节点，**块内不再解析任何 Markdown**。证据就是博客页上
-   `**` 两个星号原样可见 —— 它们没被解析成 <strong>。于是：
-     · 写作台的「字色 / 放大」按钮在 Markdown 段落里生成的
-       `:text[字]{color="..." size="xl"}`；
-     · 或者手写的 `**字{color="#00bfff"size="xl"}**`（属性还漏了空格）；
-   一旦这段被判成 HTML 块，remark-directive 根本看不到它们，整串源码
-   就直接印在页面上。同一段里手写 <span style="color:…"> 的颜色却是好的，
-   所以看起来像「只有这一处坏」，其实是「同一个 HTML 块里凡是走指令的
-   地方全坏」—— 换篇文章、换个段落还会再出现，不是单点。
+   看原文就能定因，不用猜渲染：
+     · 那一处写成 `color="#00bfff"size="xl"`，**两个属性之间漏了空格**；
+       其它处都是 `color="…" size="xl"`。remark-directive 的属性解析严格
+       要求属性间有空白，漏空格那一处指令的属性块解析失败，剩下的字面量
+       就被当普通文本印出来。
+     · 它还被 `**…**` 包了一层；指令没成形时强调标记也一起留在文本里。
+     · 写作台预览是自己写的宽松正则（全局逐条抓 `key="value"`），漏空格
+       也认，所以「预览好看、线上露馅」。
 
-   这里在指令处理之前，把 html / text 节点里的这些松散写法统一收成
-   `<span class="ts-inline">`（站点 CSS 本来就有），一次覆盖全文所有位置，
-   不用改文章、不用重新保存、不用逐处找。
+   ⚠️ 这类问题不是单点：只要手打时漏了空格、或把指令塞进粗体里，换篇
+      文章、换个段落还会再出现。所以这里在指令处理之前做**构建时兜底**，
+      一次覆盖全文所有位置，不用改文章、不用重新保存。
+
+   覆盖两种 mdast 形态（真实 parse 链在这边缺一个传递依赖，跑不起来，
+   所以两种都兜住，不赌 remark-directive 具体切成什么样）：
+     A. 整串回退成普通 text / html 节点 → 字符串级规整；
+     B. 前半被解析成 textDirective，`**` 和 `{...}` 留在相邻 text 节点
+        → 跨兄弟节点把属性和粗体吸收回去。
+
+   ⚠️ 另一种独立情况是「段落以 <h2> 等原生 HTML 标签开头」：整块是
+      html 节点，块内 Markdown 全不解析。字符串级规整对它也生效。
 
    ⚠️ 属性仍走 parseAttrs 的白名单（COLOR / LEN），url() / 分号 / 尖括号
-      一律回退默认值；内容一律 esc()，不会因为兼容而打开注入口子。
-   ⚠️ 属性用全局正则逐条抓，所以 `color="#00bfff"size="xl"` 这种**漏空格**
-      的写法也能认 —— 站点端原本严格要求属性间有空白。 */
+      一律回退默认值；内容一律 esc()，不会因为兼容而打开注入口子。 */
 const LOOSE_ATTR = /([a-zA-Z][\w-]*)\s*=\s*"([^"]*)"/g;
 function looseAttrs(s) {
   const a = {};
@@ -282,45 +292,105 @@ function looseSpan(inner, attrText) {
   const style = `--ts-size:${p.size};--ts-color:${p.color}`;
   return `<span class="ts-inline" style="${esc(style)}">${inner}</span>`;
 }
-/** 字符串级：处理 HTML 块（整块是一个 html 节点，里面 ** 也只是字符） */
-function normalizeHtmlValue(v) {
-  return String(v)
-    /* :text[内容]{属性} —— HTML 块里的合法指令形态 */
-    .replace(/:text\[([^\]]*)\]\{([^}]*)\}/g, (all, txt, at) =>
-      looseSpan(esc(txt), at) ?? all)
-    /* **内容{属性}** —— 把属性塞进粗体里的半残写法 */
-    .replace(/\*\*([^*]+?)\{([^}]*)\}\*\*/g, (all, txt, at) =>
-      looseSpan(`<strong>${esc(txt)}</strong>`, at) ?? all)
-    /* *内容{属性}* / ~~内容{属性}~~ 同理 */
-    .replace(/~~([^~]+?)\{([^}]*)\}~~/g, (all, txt, at) =>
-      looseSpan(`<del>${esc(txt)}</del>`, at) ?? all)
-    .replace(/\*([^*]+?)\{([^}]*)\}\*/g, (all, txt, at) =>
-      looseSpan(`<em>${esc(txt)}</em>`, at) ?? all);
+/* label 里可以自带 **粗** / *斜* / ~~删~~（原文里 `:text[**某些原因**]{}`
+   就是这么写的）。esc 之后再补回这三个，别让 ** 变成可见字符。 */
+function labelHtml(s) {
+  return esc(String(s))
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
-/** text 节点：把「内容{属性}」拆成 text + html，否则 HTML 会被当纯文本转义 */
+/** 字符串级：整串回退成 text / html 节点时，把松散写法收成 span */
+function normalizeAnyValue(v) {
+  return String(v)
+    /* ① `**:text[字]{属性}**` —— 外层粗体连星号一起吃掉，粗体留在 span 内 */
+    .replace(/\*\*:text\[([^\]]*)\]\{([^}]*)\}\*\*/g, (all, txt, at) =>
+      looseSpan(`<strong>${labelHtml(txt)}</strong>`, at) ?? all)
+    /* ② `:text[字]{属性}` —— HTML 块 / 完全回退后的字面指令 */
+    .replace(/:text\[([^\]]*)\]\{([^}]*)\}/g, (all, txt, at) =>
+      looseSpan(labelHtml(txt), at) ?? all)
+    /* ③ `**字{属性}**` —— 属性塞进粗体里的半残写法 */
+    .replace(/\*\*([^*]+?)\{([^}]*)\}\*\*/g, (all, txt, at) =>
+      looseSpan(`<strong>${labelHtml(txt)}</strong>`, at) ?? all)
+    .replace(/~~([^~]+?)\{([^}]*)\}~~/g, (all, txt, at) =>
+      looseSpan(`<del>${labelHtml(txt)}</del>`, at) ?? all)
+    .replace(/\*([^*]+?)\{([^}]*)\}\*/g, (all, txt, at) =>
+      looseSpan(`<em>${labelHtml(txt)}</em>`, at) ?? all);
+}
+/** 兼容旧名：外部验证脚本仍按这个名字取用 */
+const normalizeHtmlValue = normalizeAnyValue;
+/* ⚠️ normalAnyValue 只替换命中的片段，普通文字原样保留（没被 esc），
+   所以切回 text 节点时不能再反转义 —— 否则正文里字面的 &lt; 会被
+   还原成 < 当成标签。span 内部的 label 由 labelHtml 自己 esc，互不影响。 */
+/** text 节点：把松散写法替换出的 span 拆成 html 节点，其余文字仍当 text */
 function normalizeTextNode(node, index, parent) {
-  if (!parent || !/\{[^}]*\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"/.test(node.value)) return;
-  const re = /([^\s{}<>]+)\{([^}]*\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"[^}]*)\}/g;
-  const out = [];
-  let last = 0, m, changed = false;
-  while ((m = re.exec(node.value))) {
-    const span = looseSpan(esc(m[1]), m[2]);
-    if (!span) continue;
-    if (m.index > last) out.push({ type: 'text', value: node.value.slice(last, m.index) });
-    out.push({ type: 'html', value: span });
-    last = m.index + m[0].length;
-    changed = true;
+  if (!parent) return;
+  const v = node.value;
+  const hasDirective = /:text\[[^\]]*\]\{[^}]*\}/.test(v);
+  const hasLoose = /\{[^}]*\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"/.test(v);
+  if (!hasDirective && !hasLoose) return;
+  let fixed = normalizeAnyValue(v);
+  if (fixed === v) {
+    /* strong / em 节点内部的「字{属性}」：`**` 已经在父节点上，文本里没有星号，
+       normalizeAnyValue 的 ③ 匹配不到。这种形态上一版就支持，别退化。 */
+    fixed = v.replace(
+      /([^\s{}<>]+)\{([^}]*\b(?:color|size|stroke|sw|grad|dir)\s*=\s*"[^}]*)\}/g,
+      (all, txt, at) => looseSpan(labelHtml(txt), at) ?? all
+    );
   }
-  if (!changed) return;
-  if (last < node.value.length) out.push({ type: 'text', value: node.value.slice(last) });
-  parent.children.splice(index, 1, ...out);
-  return [SKIP, index + out.length];
+  if (fixed === v) return;
+  /* 按生成的 span 切块：标签部分交给 html 节点，其余还原成 text。
+     不能直接把整段塞进 html 节点 —— 普通文字里的 < 会被当标签。 */
+  const kids = [];
+  const tagRe = /(<span class="ts-inline"[\s\S]*?<\/span>)/g;
+  let last = 0, m;
+  while ((m = tagRe.exec(fixed))) {
+    if (m.index > last) kids.push({ type: 'text', value: fixed.slice(last, m.index) });
+    kids.push({ type: 'html', value: m[1] });
+    last = m.index + m[0].length;
+  }
+  if (last < fixed.length) kids.push({ type: 'text', value: fixed.slice(last) });
+  if (!kids.some((k) => k.type === 'html')) return;
+  parent.children.splice(index, 1, ...kids);
+  return [SKIP, index + kids.length];
+}
+/** B 形态：textDirective 已经生成，但属性块漏空格 → `**` 和 `{...}` 散落在
+    前后相邻 text 节点里。把它们吸回指令，再交给 inlineStyleHtml 正常输出。 */
+function absorbLooseSiblings(tree) {
+  visit(tree, (node) => {
+    const kids = node && node.children;
+    if (!kids) return;
+    for (let i = 0; i < kids.length; i++) {
+      const n = kids[i];
+      if (!n || n.type !== 'textDirective' || n.name !== 'text') continue;
+      let strong = false, changed = false;
+      const prev = kids[i - 1];
+      if (prev && prev.type === 'text' && /\*\*\s*$/.test(prev.value)) {
+        prev.value = prev.value.replace(/\*\*\s*$/, '');
+        strong = true; changed = true;
+      }
+      const next = kids[i + 1];
+      if (next && next.type === 'text') {
+        let v = next.value;
+        const am = v.match(/^\{([^}]*)\}/);
+        if (am && /\b[a-zA-Z][\w-]*\s*=\s*"/.test(am[1])) {
+          n.attributes = { ...(n.attributes || {}), ...looseAttrs(am[1]) };
+          v = v.slice(am[0].length);
+          changed = true;
+        }
+        if (/^\*\*/.test(v)) { v = v.slice(2); strong = true; changed = true; }
+        if (changed) next.value = v;
+      }
+      if (strong) n.data = { ...(n.data || {}), looseStrong: true };
+    }
+  });
 }
 
 function normalizeLoose(tree) {
+  absorbLooseSiblings(tree);
   visit(tree, (node, index, parent) => {
     if (node.type === 'html') {
-      const v = normalizeHtmlValue(node.value);
+      const v = normalizeAnyValue(node.value);
       if (v !== node.value) node.value = v;
       return;
     }

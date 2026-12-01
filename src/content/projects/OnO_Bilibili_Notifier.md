@@ -17,7 +17,7 @@ linksPos: top
 并不能作为100%的参考来源
 本篇只用来描述项目的主要功能
 # 这是什么？
-这是由**:text[OnOiduts工业]{color="#00bfff"size="xl"}**所制作的:text[B站消息通知器]{color="#00bfff" size="xl"}
+这是由**:text[OnOiduts工业]{color="#00bfff "size="xl"}**所制作的:text[B站消息通知器]{color="#00bfff" size="xl"}
 涵盖了:text[直播提醒]{color="#ff94d2" size="xl"}、:text[动态推送]{color="#ff94d2" size="xl"}、:text[视频推送]{color="#ff94d2" size="xl"}、以及:text[置顶动态的置顶评论推送]{color="#ff94d2" size="xl"}
 近期还加了:text[微博的消息推送]{color="#ff0000" size="xl"}
 #  它是怎么诞生的
@@ -46,7 +46,7 @@ linksPos: top
 导航栏位于整个页面的左侧位置，方便跳转到各个板块去进行其他操作
 点击导航栏的【凭据】跳转到对应页面
 可以进行QQ凭据和Cookie的填写与登录
-:::gallery{dl=0"}
+:::gallery{dl="0"}
 ![QQ凭据](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_gallery_01.webp)
 ![Cookie登录](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_gallery_02.webp)
 :::
