@@ -558,6 +558,27 @@ function initTOC() {
   const setActive = (id: string) =>
     links.forEach((a) => a.classList.toggle('active', idOf(a) === id));
 
+  /* ⚠️ 点击目录项走的是 scrollIntoView({behavior:'smooth'})，而且 html 上
+     还有全局 scroll-behavior:smooth。平滑滚动会持续发 scroll 事件，如果
+     这期间照常按位置算 active，高亮会立刻从目标跳回沿途的中间章节、再一
+     节节爬回来 —— 真实页面实测点「后记」后停在「三.」。手写 DOM 壳里
+     getBoundingClientRect 是打桩的，测不出这个，必须用真实滚动才暴露。
+     所以点击后锁住高亮，直到滚动结束（scrollend，老浏览器用定时兜底；
+     期间用户自己滚轮/触摸打断也算解锁）。 */
+  let tocLock = false;
+  let lockTimer = 0;
+  let unlockOnEnd: (() => void) | null = null;
+  const releaseLock = () => {
+    if (!tocLock) return;
+    tocLock = false;
+    window.clearTimeout(lockTimer);
+    if (unlockOnEnd) {
+      window.removeEventListener('scrollend', unlockOnEnd);
+      unlockOnEnd = null;
+    }
+    onScroll();
+  };
+
   links.forEach((a) => {
     if (a.dataset.tocBound) return;
     a.dataset.tocBound = '1';
@@ -568,6 +589,13 @@ function initTOC() {
       e.preventDefault();
       /* 先立刻把左侧高亮切到目标，别等平滑滚动结束才反应。 */
       setActive(id);
+      tocLock = true;
+      window.clearTimeout(lockTimer);
+      if (unlockOnEnd) window.removeEventListener('scrollend', unlockOnEnd);
+      unlockOnEnd = releaseLock;
+      window.addEventListener('scrollend', unlockOnEnd, { once: true });
+      /* 老浏览器没有 scrollend；也防极端情况下事件不触发，1.2s 后强制解锁 */
+      lockTimer = window.setTimeout(releaseLock, 1200);
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       target.classList.remove('toc-hl');
       void target.offsetWidth;
@@ -584,6 +612,7 @@ function initTOC() {
   let raf = 0;
   const update = () => {
     raf = 0;
+    if (tocLock) return; // 平滑滚动期间不覆盖点击指定的高亮
     const line = window.innerHeight * 0.6;
     let current = items[0].el;
     for (const it of items) {
@@ -601,12 +630,22 @@ function initTOC() {
   const onScroll = () => {
     if (!raf) raf = window.requestAnimationFrame(update);
   };
+  /* 用户在平滑滚动途中自己滚轮 / 触摸，说明他改了主意，立刻解锁交给
+     位置计算，别硬把高亮摁在原来点的那一节上。 */
+  const onManual = () => { if (tocLock) releaseLock(); };
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll, { passive: true });
+  window.addEventListener('wheel', onManual, { passive: true });
+  window.addEventListener('touchstart', onManual, { passive: true });
   update(); // 首屏 / 刷新到锚点位置也要立刻算一次
   tocScrollCleanup = () => {
     window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', onScroll);
+    window.removeEventListener('wheel', onManual);
+    window.removeEventListener('touchstart', onManual);
+    if (unlockOnEnd) window.removeEventListener('scrollend', unlockOnEnd);
+    window.clearTimeout(lockTimer);
+    tocLock = false;
     if (raf) window.cancelAnimationFrame(raf);
   };
 }
