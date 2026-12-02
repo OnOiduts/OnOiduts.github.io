@@ -1,5 +1,5 @@
 ---
-name: OnOB站通知订阅工具
+name: OnO B站通知订阅工具
 cover: /images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_cover.webp
 created: "2026-09-17T23:35:19+08:00"
 updated: "2026-12-01T12:36:42+08:00"
