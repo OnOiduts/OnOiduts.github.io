@@ -21,6 +21,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # 只是给 npm 加一层网络重试保险，不改构建逻辑。
+    # ⚠️ 仓库根目录的 package-lock.json 里所有 resolved 必须是
+    #    https://registry.npmjs.org/... —— 本地若配了国内镜像，
+    #    npm install 会把镜像地址写回 lockfile，推上来后 Actions
+    #    runner（境外公网）连不上那个域名就会 ECONNRESET / exit 152。
+    #    要重新生成提交版请用：
+    #    npm install --package-lock-only --registry=https://registry.npmjs.org/
+    env:
+      npm_config_fetch_retries: "5"
+      npm_config_fetch_retry_maxtimeout: "120000"
     steps:
       - name: Checkout your repository using git
         uses: actions/checkout@v5
