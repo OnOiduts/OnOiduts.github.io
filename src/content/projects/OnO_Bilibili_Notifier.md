@@ -121,7 +121,9 @@ linksPos: top
 不管是哪一种，反正展开后都是以下的样子
 
 #### B站消息订阅内容
+
 ![B站通知页面（未绑定微博）](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_11.webp)
+
 上面的图是该UP主没有绑定微博账号的样子
 所以就只能调整和B站有关的消息订阅内容
 我们可以看到分四个类型：直播、视频、动态、置顶评论
