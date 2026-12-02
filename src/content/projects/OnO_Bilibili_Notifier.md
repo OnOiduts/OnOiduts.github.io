@@ -22,7 +22,7 @@ linksPos: top
 涵盖了:text[直播提醒]{color="#ff94d2" size="xl"}、:text[动态推送]{color="#ff94d2" size="xl"}、:text[视频推送]{color="#ff94d2" size="xl"}、以及:text[置顶动态的置顶评论推送]{color="#ff94d2" size="xl"}
 近期还加了:text[微博的消息推送]{color="#ff0000" size="xl"}
 
-#  它是怎么诞生的
+# 它是怎么诞生的
 最开始，是因为万子姐因为:text[**某些原因**]{color="#575757"}离开舰长群后，群里就没人提醒万子姐开播了
 同时那个时期我也在使用各种第三方的QQ机器人来搞开播提醒
 :text[可是QQ老是在风控我的账号，还封过一段时间]{color="#ff8080"}
@@ -73,7 +73,7 @@ linksPos: top
 
 #### 补充——@全体成员
 > 目前@全体成员只给开播推送做了@全体的开关，并且不是每个群分开的独立功能
-<br>也就是说@全体的开关影响全部开了开播推送的群聊是否在推送时@全体成员
+也就是说@全体的开关影响全部开了开播推送的群聊是否在推送时@全体成员
 
 如果需要@全体成员的功能
 则需要并且群主需要点击【机器人-设置】页面点击【设为管理员】开关
@@ -83,7 +83,7 @@ linksPos: top
 至此机器人就只有了@全体成员的功能
 
 > @全体功能目前QQ开放平台所给的次数是机器人只能一天@一次全体成员
-<br>虽然有点鸡肋，但是总比以前完全没有强
+虽然有点鸡肋，但是总比以前完全没有强
 
 ### 添加订阅
 点击导航栏的【订阅】板块
@@ -116,35 +116,35 @@ linksPos: top
 我们可以看到分四个类型：直播、视频、动态、置顶评论
 直播：检测到该UP主开播时就会往群里发消息
 :::gallery{dl="0"}
-<img src="/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_12.webp" alt="开播推送">
-<img src="/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_13.webp" alt="下播推送">
+![开播推送](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_12.webp)
+![下播推送](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_13.webp)
 :::
 > 不光开播的时候会有提醒，默认下播的时候也会有提醒
-<br>这个可以去设置-通用-提醒开关里面进行调整
+这个可以去设置-通用-提醒开关里面进行调整
 
 视频：检测到该UP主新视频投稿就会往群里发消息
 动态：检测到该UP主发布了新动态（包含转发动态）就会往群里发消息
 :::gallery{dl="0"}
-<img src="/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_14.webp" alt="B站动态推送消息">
-<img src="/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_15.webp" alt="推送的图片点开后是原比例图片">
+![B站动态推送消息](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_14.webp)
+![推送的图片点开后是原比例图片](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_15.webp)
 :::
 > 如果同时开启了动态提醒和视频提醒，根据b站目前逻辑
-<br>新视频更新时，动态推送新投稿优先级高于视频页出现新投稿的速度
-<br>所以也就是说基本上动态推送完新投稿，视频基本就不再推送新投稿提醒了
+新视频更新时，动态推送新投稿优先级高于视频页出现新投稿的速度
+所以也就是说基本上动态推送完新投稿，视频基本就不再推送新投稿提醒了
 
 置顶评论：此置顶评论并非彼置顶评论，实际情况是
 "检测到该UP主的【置顶动态】的【置顶评论】时就会往群里发消息"
 ![置顶动态的置顶评论推送](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_16.webp)
 > 该功能目前的消息推送逻辑是：必须【置顶评论】是UP本人的评论
-<br>当时搞这个检测也就是为了用于像【星瞳_Official】这类
-<br>有个固定位置类似于【瞳瞳空间】这种的来分享日常的地方
-<br>所以这个功能就是为此设计的
+当时搞这个检测也就是为了用于像【星瞳_Official】这类
+有个固定位置类似于【瞳瞳空间】这种的来分享日常的地方
+所以这个功能就是为此设计的
 
 #### 微博消息订阅内容
 而如果该UP主绑定了微博账号，则看到的样子应该是这样的
 :::gallery{dl="0"}
-<img src="/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_17.webp" alt="B站通知页面">
-<img src="/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_18.webp" alt="微博通知页面">
+![B站通知页面](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_17.webp)
+![微博通知页面](/images/project/OnO_Bilibili_Notifier/OnO_Bilibili_Notifier_18.webp)
 :::
 你会发现，在该UP主的昵称右边，多了一个切换按钮
 点击对应的位置则会切换到对应平台的消息订阅设置页面
@@ -153,7 +153,7 @@ linksPos: top
 普通推送：检测到该UP主微博更新原创内容就会往群里发消息
 转发推送：检测到该UP主微博更新转发内容就会往群里发消息
 > 从订阅页面添加订阅的时候是没有功能选择的，因为默认的是只开【普通推送】
-<br>（因为转发很吵啊...）如果你还是想要转发内容也推送，你可以自己到这个页面手动打开
+（因为转发很吵啊...）如果你还是想要转发内容也推送，你可以自己到这个页面手动打开
 
 #### 合集消息订阅内容
 有个一直没说的东西，那就是视频合集订阅
