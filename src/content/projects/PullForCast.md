@@ -1,7 +1,7 @@
 ---
 name: 《抽卡中》
 cover: /images/project/PullForCast/PullForCast_cover.webp
-created: "2026-12-14T01:50:06+08:00"
+created: "2026-12-11T01:50:06+08:00"
 updated: "2026-12-14T02:10:01+08:00"
 tags: [Toy, 抽卡, 同人, 逃走中, 公告, 小游戏]
 summary: 一个依照着LAPLACE《100B Vtubers》为原型的全员逃亡中同人抽卡游戏Toy
