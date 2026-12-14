@@ -19,7 +19,7 @@ linksPos: top
 
 # 鸣谢：
 玩法灵感：[神户小德](https://space.bilibili.com/7661811)
-借鉴参考：[ハイルラプラス](https://space.bilibili.com/3493260125276695)[《100B Vtubers》](https://https://laplace.live/100bv)
+借鉴参考：[ハイルラプラス](https://space.bilibili.com/3493260125276695)[《100B Vtubers》](https://laplace.live/100bv)
 代码：DeepSeekV4.1Flash、[明明Uncle](https://space.bilibili.com/342163344)
 策划：OnOiduts工业（[波萝Buono](https://space.bilibili.com/259149243)）
 
@@ -37,6 +37,13 @@ linksPos: top
 修复低配手机无法加载模型 / 兜底模型失效
 修复小游戏门票兑换时能看见已隐藏内容
 更多存档相关内容可见置顶评论的链接
+
+### 【新增内容】
+A → B → A 切换时，分别恢复对应账号的存档。
+阻止旧账号的延迟请求覆盖新账号进度。
+云端读取卡住后超时重试。
+本地和云端进度冲突时提示选择，避免旧档覆盖新档。
+
 
 ## 2026/12/13【更新内容】：
 
